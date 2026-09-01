@@ -1,0 +1,8 @@
+{
+  "name": "YouTube Studio",
+  "description": "Full-featured YouTube Studio mobile application with live channel analytics, video upload manager, real-time subscriber counter, comments moderation, monetization tracking, and multi-channel support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
