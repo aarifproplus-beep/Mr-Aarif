@@ -1,0 +1,110 @@
+name: Build Both IPA
+
+"on":
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "MrAarif Store iOS upload ZIP.zip"
+      - ".github/workflows/build-ipa.yml"
+
+jobs:
+  store:
+    name: Build MrAarifStore.ipa (unsigned)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: ZIP extract karo
+        run: unzip -o "MrAarif Store iOS upload ZIP.zip"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npx cap sync ios
+      - name: App icon / splash generate
+        run: |
+          python3 - <<'PY'
+          import struct, zlib, os
+          def png(path, size, rgb=(204, 0, 0)):
+              raw = b''.join(b'\x00' + bytes(rgb) * size for _ in range(size))
+              def chunk(t, d):
+                  c = struct.pack('>I', len(d)) + t + d
+                  return c + struct.pack('>I', zlib.crc32(t + d) & 0xffffffff)
+              data = (b'\x89PNG\r\n\x1a\n'
+                      + chunk(b'IHDR', struct.pack('>IIBBBBB', size, size, 8, 2, 0, 0, 0))
+                      + chunk(b'IDAT', zlib.compress(raw))
+                      + chunk(b'IEND', b''))
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              open(path, 'wb').write(data)
+          png('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png', 1024)
+          for n in ('splash-2732x2732.png', 'splash-2732x2732-1.png', 'splash-2732x2732-2.png'):
+              png('ios/App/App/Assets.xcassets/Splash.imageset/' + n, 2732, (15, 15, 15))
+          print('icon/splash ready')
+          PY
+      - run: xcodebuild -version
+      - name: iOS app build (unsigned)
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath ios/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: IPA package
+        run: |
+          rm -rf Payload MrAarifStore.ipa
+          mkdir Payload
+          cp -R ios/build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -r MrAarifStore.ipa Payload
+          ls -lh MrAarifStore.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MrAarifStore-IPA
+          path: MrAarifStore.ipa
+          if-no-files-found: error
+
+  reel-planner:
+    name: Build ReelPlanner.ipa (unsigned)
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: ZIP extract karo
+        run: unzip -o "MrAarif Store iOS upload ZIP.zip"
+      - run: xcodebuild -version
+      - run: brew install xcodegen
+      - name: Xcode project banao
+        working-directory: reel-planner-ios
+        run: xcodegen generate
+      - name: App build karo (unsigned)
+        working-directory: reel-planner-ios
+        run: |
+          xcodebuild \
+            -project ReelPlanner.xcodeproj \
+            -scheme ReelPlanner \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+      - name: IPA package karo
+        working-directory: reel-planner-ios
+        run: |
+          rm -rf Payload ReelPlanner.ipa
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/ReelPlanner.app Payload/
+          zip -r ReelPlanner.ipa Payload
+          ls -lh ReelPlanner.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ReelPlanner-IPA
+          path: reel-planner-ios/ReelPlanner.ipa
+          if-no-files-found: error
